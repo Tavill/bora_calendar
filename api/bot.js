@@ -54,6 +54,18 @@ function makeShortUrl(title, dateStr, startStr, endStr) {
 
 const bot = new Telegraf(TOKEN);
 
+// Заранее задаём данные бота, чтобы Telegraf не вызывал getMe:
+// с Vercel исходящие запросы к api.telegram.org сейчас падают по таймауту.
+bot.botInfo = {
+  id: Number(String(TOKEN).split(':')[0]),
+  is_bot: true,
+  first_name: 'Bora_event_maker',
+  username: process.env.BOT_USERNAME || 'Bora_event_maker_bot',
+  can_join_groups: true,
+  can_read_all_group_messages: false,
+  supports_inline_queries: false,
+};
+
 bot.start(ctx => ctx.reply(HELP_TEXT));
 
 bot.on('text', async ctx => {
@@ -85,8 +97,14 @@ bot.on('text', async ctx => {
 
 module.exports = async (req, res) => {
   if (req.method === 'POST') {
-    await bot.handleUpdate(req.body);
-    res.status(200).end();
+    try {
+      // res передаём в Telegraf: первый ответ уйдёт прямо в теле ответа на webhook,
+      // без исходящего соединения с Telegram.
+      await bot.handleUpdate(req.body, res);
+    } catch (e) {
+      console.error('bot error:', e && e.message);
+    }
+    if (!res.writableEnded) res.status(200).end();
   } else {
     res.status(200).send('Bora Calendar Bot — OK');
   }
